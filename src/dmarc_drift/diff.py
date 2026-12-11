@@ -16,6 +16,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from dmarc_drift import _safe_json as safe_json
 from dmarc_drift.dmarc import POLICY_RANK
 from dmarc_drift.findings import SEVERITY_RANK
 from dmarc_drift.spf import ALL_RANK, LOOKUP_LIMIT, VOID_LIMIT
@@ -83,7 +84,7 @@ def load_snapshot(path) -> dict:
     except (OSError, UnicodeError) as exc:
         raise ValueError(f"cannot read snapshot {file_path}: {exc}") from exc
     try:
-        data = json.loads(text)
+        data = safe_json.loads(text)
     except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise ValueError(f"snapshot {file_path} is not valid JSON: {exc}") from exc
     if not isinstance(data, dict):

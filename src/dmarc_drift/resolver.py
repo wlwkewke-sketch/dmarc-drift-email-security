@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from dmarc_drift import _safe_json as safe_json
 from dmarc_drift.scope import normalize_host
 
 LookupFn = Callable[[str, str], list]
@@ -320,7 +321,7 @@ def load_fixture_file(path) -> FixtureResolver:
     data = None
     parsed_json = False
     try:
-        data = json.loads(text)
+        data = safe_json.loads(text)
         parsed_json = True
     except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         if suffix == ".json":
