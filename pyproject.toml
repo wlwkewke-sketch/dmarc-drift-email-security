@@ -20,8 +20,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/kayal-cyber/dmarc-drift"
-Repository = "https://github.com/kayal-cyber/dmarc-drift"
+Homepage = "https://github.com/kayal-cyber/dmarc-drift-email-security"
+Repository = "https://github.com/kayal-cyber/dmarc-drift-email-security"
 
 [project.scripts]
 dmarc-drift = "dmarc_drift.cli:main"

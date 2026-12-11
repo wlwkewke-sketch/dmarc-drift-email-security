@@ -1,10 +1,10 @@
 # dmarc-drift
 
-[![CI](https://github.com/kayal-cyber/dmarc-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/kayal-cyber/dmarc-drift/actions/workflows/ci.yml)
+[![CI](https://github.com/kayal-cyber/dmarc-drift-email-security/actions/workflows/ci.yml/badge.svg)](https://github.com/kayal-cyber/dmarc-drift-email-security/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Made by KAYAL](https://img.shields.io/badge/made%20by-KAYAL-0b7285)](https://github.com/kayal-cyber)
-[![GitHub stars](https://img.shields.io/github/stars/kayal-cyber/dmarc-drift?style=social)](https://github.com/kayal-cyber/dmarc-drift)
+[![GitHub stars](https://img.shields.io/github/stars/kayal-cyber/dmarc-drift-email-security?style=social)](https://github.com/kayal-cyber/dmarc-drift-email-security)
 
 > Snapshot email-authentication DNS posture per domain, diff two snapshots,
 > and fail CI when DMARC, SPF, or DKIM quietly gets weaker.
@@ -72,14 +72,14 @@ rules, a CI gate, and an SPF cost tree, over a deliberately small parser.
 With [pipx](https://pipx.pypa.io/) (recommended for CLI tools):
 
 ```bash
-pipx install git+https://github.com/kayal-cyber/dmarc-drift
+pipx install git+https://github.com/kayal-cyber/dmarc-drift-email-security
 ```
 
 Or from a clone:
 
 ```bash
-git clone https://github.com/kayal-cyber/dmarc-drift
-cd dmarc-drift
+git clone https://github.com/kayal-cyber/dmarc-drift-email-security
+cd dmarc-drift-email-security
 pip install .
 ```
 
@@ -271,6 +271,6 @@ MIT — see [LICENSE](LICENSE).
 
 ---
 
-If dmarc-drift helped you, please give it a star on GitHub to support the project: https://github.com/kayal-cyber/dmarc-drift
+If dmarc-drift helped you, please give it a star on GitHub to support the project: https://github.com/kayal-cyber/dmarc-drift-email-security
 
 Made by [KAYAL](https://github.com/kayal-cyber)
