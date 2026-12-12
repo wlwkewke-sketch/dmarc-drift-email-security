@@ -122,7 +122,11 @@ def _discover_selectors(resolver, domain: str, explicit: list) -> list[str]:
         for name in resolver.names():
             if name.endswith(suffix):
                 selector = name[: -len(suffix)]
-                if selector and "." not in selector and selector not in selectors:
+                if (
+                    selector
+                    and all(selector.split("."))
+                    and selector not in selectors
+                ):
                     selectors.append(selector)
     return sorted(set(selectors))
 

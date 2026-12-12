@@ -44,6 +44,38 @@ def test_fixture_resolver_tolerates_none_and_wrong_types():
     assert fx.txt("b.example") == ["", "x"]
 
 
+def test_fixture_resolver_chases_cname():
+    fx = FixtureResolver({
+        "alias.example": {"CNAME": ["real.example"]},
+        "chain.example": {"CNAME": ["alias.example."]},
+        "loop-a.example": {"CNAME": ["loop-b.example"]},
+        "loop-b.example": {"CNAME": ["loop-a.example"]},
+        "real.example": {
+            "TXT": ["v=spf1 -all"],
+            "A": ["192.0.2.1"],
+            "AAAA": ["2001:db8::1"],
+            "MX": ["10 mail.example"],
+        },
+    })
+    assert fx.txt("alias.example") == ["v=spf1 -all"]
+    assert fx.a("alias.example") == ["192.0.2.1"]
+    assert fx.aaaa("chain.example") == ["2001:db8::1"]
+    assert fx.mx("alias.example") == ["10 mail.example"]
+    assert fx.txt("loop-a.example") == []
+    assert fx.txt("missing.example") == []
+    # has_name keeps its plain meaning: the alias name itself is present.
+    assert fx.has_name("alias.example")
+    assert not fx.has_name("missing.example")
+
+
+def test_fixture_resolver_direct_data_wins_over_cname():
+    fx = FixtureResolver({
+        "both.example": {"CNAME": ["real.example"], "TXT": ["direct"]},
+        "real.example": {"TXT": ["via cname"]},
+    })
+    assert fx.txt("both.example") == ["direct"]
+
+
 def test_load_fixture_json_mapping(tmp_path):
     path = tmp_path / "zones.json"
     path.write_text(
@@ -121,6 +153,18 @@ def test_parse_zone_text_subset():
         "v=DMARC1; p=reject; rua=mailto:dmarc@example.org"]
     assert fx.a("mail.example.org") == ["192.0.2.10"]
     assert fx.mx("example.org") == ["10 mail.example.org."]
+
+
+def test_parse_zone_text_origin_qualifies_dotted_relative_names():
+    text = (
+        "$ORIGIN example.org.\n"
+        "sub.mail TXT \"v=spf1 -all\"\n"
+        "absolute.other.example.org. TXT \"v=spf1 ~all\"\n"
+    )
+    records = parse_zone_text(text)
+    fx = FixtureResolver(records)
+    assert fx.txt("sub.mail.example.org") == ["v=spf1 -all"]
+    assert fx.txt("absolute.other.example.org") == ["v=spf1 ~all"]
 
 
 def _fake_lookup(calls):

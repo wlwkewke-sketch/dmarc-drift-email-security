@@ -74,6 +74,24 @@ def test_dkim_selectors_discovered_from_fixture_names():
     assert "DKIM_KEY_REVOKED" in codes(posture)
 
 
+def test_dkim_selector_published_as_cname_is_found():
+    zone = dict(CLEAN_ZONE)
+    zone["sel1._domainkey.example.org"] = {"CNAME": ["sel1.vendor.example"]}
+    zone["sel1.vendor.example"] = ["v=DKIM1; k=rsa; t=y; p="]
+    posture = build_domain_posture("example.org", FixtureResolver(zone))
+    assert posture["dkim"]["sel1"]["present"] is True
+    assert posture["dkim"]["sel1"]["testing"] is True
+    assert "DKIM_KEY_REVOKED" in codes(posture)
+
+
+def test_dotted_dkim_selector_is_discovered():
+    zone = dict(CLEAN_ZONE)
+    zone["a.b._domainkey.example.org"] = ["v=DKIM1; k=rsa; p="]
+    posture = build_domain_posture("example.org", FixtureResolver(zone))
+    assert list(posture["dkim"]) == ["a.b"]
+    assert "DKIM_KEY_REVOKED" in codes(posture)
+
+
 def test_explicit_selector_case_does_not_duplicate():
     zone = dict(CLEAN_ZONE)
     zone["sel._domainkey.example.org"] = ["v=DKIM1; k=rsa; p="]

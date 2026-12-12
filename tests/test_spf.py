@@ -113,11 +113,12 @@ def test_parse_modifier_errors():
     "v=spf1 include:bad!.example -all",
     "v=spf1 a:example.com/999 -all",     # cidr length past IPv4 bits
     "v=spf1 a:example.com/abc -all",     # non-numeric cidr
-    "v=spf1 a:example.com//64 -all",     # dual cidr without the first length
     "v=spf1 a:example.com/24/64 -all",   # single slashes, not dual cidr
     "v=spf1 a:example.com/24//999 -all",  # second length past IPv6 bits
     "v=spf1 a/999 -all",                 # bare cidr past IPv4 bits
-    "v=spf1 a//24 -all",                 # bare dual cidr without first length
+    "v=spf1 a// -all",                   # bare dual cidr with no lengths
+    "v=spf1 a:example.com// -all",       # dual cidr with no lengths
+    "v=spf1 a///64 -all",                # triple slash is not dual cidr
     "v=spf1 a: -all",                    # colon with no domain
     "v=spf1 mx: -all",                   # colon with no domain
     "v=spf1 ptr: -all",                  # colon with no domain
@@ -137,6 +138,11 @@ def test_parse_valid_ip_forms():
     dual = parse_spf_record(
         "v=spf1 a:example.com/24//64 mx/24 a/24//64 -all")
     assert dual.valid
+    # RFC 7208 dual-cidr-length: both cidr parts are optional, so the
+    # IPv6-only forms a//64 and a:domain//64 are valid.
+    ipv6_only = parse_spf_record(
+        "v=spf1 a//64 mx//64 a:example.com//64 mx:example.com//64 -all")
+    assert ipv6_only.valid
 
 
 def test_parse_macro_exists_is_accepted():
@@ -172,6 +178,29 @@ def test_evaluate_simple_include_chain():
     assert tree.total_lookups == 2
     assert tree.complete
     assert not tree.permerror_predicted
+
+
+def test_evaluate_terms_after_all_are_not_counted():
+    # RFC 7208: evaluation stops at the first matching mechanism and
+    # all matches every host, so terms after all induce no lookups.
+    zone = {"example.org": [
+        "v=spf1 -all " + " ".join(f"exists:p{i}.example" for i in range(12))]}
+    for i in range(12):
+        zone[f"p{i}.example"] = {"A": ["192.0.2.1"]}
+    tree = evaluate_spf("example.org", FixtureResolver(zone))
+    assert tree.total_lookups == 0
+    assert not tree.over_budget
+    assert [child.term for child in tree.root.children] == ["-all"]
+    findings = audit_spf("example.org", zone["example.org"], tree.to_dict())
+    assert "SPF_LOOKUP_BUDGET_EXCEEDED" not in codes(findings)
+    # Terms before all still count; an include after all is not expanded.
+    fx = FixtureResolver({
+        "example.org": ["v=spf1 include:inc.example -all include:inc.example"],
+        "inc.example": ["v=spf1 exists:probe.example -all"],
+        "probe.example": {"A": ["192.0.2.9"]},
+    })
+    tree = evaluate_spf("example.org", fx)
+    assert tree.total_lookups == 2
 
 
 def test_evaluate_double_include_counts_twice():

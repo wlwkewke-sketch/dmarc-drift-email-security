@@ -70,10 +70,24 @@ class FixtureResolver:
         return sorted(self._records)
 
     def _get(self, name: str, rtype: str) -> list[str]:
-        entry = self._records.get(_norm(name))
-        if entry is None:
-            return []
-        return list(entry.get(rtype.upper(), []))
+        rtype = rtype.upper()
+        current = _norm(name)
+        seen: set[str] = set()
+        while current and current not in seen:
+            seen.add(current)
+            entry = self._records.get(current)
+            if entry is None:
+                return []
+            direct = entry.get(rtype, [])
+            if direct:
+                return list(direct)
+            if rtype == "CNAME":
+                return []
+            targets = entry.get("CNAME", [])
+            if not targets:
+                return []
+            current = _norm(str(targets[0]).strip())
+        return []
 
     def txt(self, name: str) -> list[str]:
         return self._get(name, "TXT")
@@ -258,7 +272,7 @@ def parse_zone_text(text: str, origin: str | None = None) -> dict:
             return current_origin
         if name.endswith("."):
             return _norm(name)
-        if "." not in name and current_origin:
+        if current_origin:
             return _norm(f"{name}.{current_origin}")
         return _norm(name)
 

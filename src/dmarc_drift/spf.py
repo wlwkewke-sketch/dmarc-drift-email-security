@@ -193,15 +193,32 @@ def _valid_cidr_length(text: str, bits: int) -> bool:
 
 
 def _valid_dual_cidr(text: str) -> bool:
-    """Check an ``a``/``mx`` dual cidr length: ``24`` or ``24//64``."""
+    """Check an ``a``/``mx`` dual cidr length: ``24`` or ``24//64``.
+
+    RFC 7208 makes both cidr parts optional, so the IPv6-only form
+    also validates. Callers pass the text after the first ``/``, which
+    makes ``//64`` arrive here as ``/64``.
+    """
     if not text:
         return False
+    if text.startswith("/"):
+        rest = text[1:]
+        if not rest or "/" in rest:
+            return False
+        return _valid_cidr_length(rest, 128)
     parts = text.split("//")
-    if len(parts) > 2 or (len(parts) == 1 and "/" in parts[0]):
+    if len(parts) > 2:
         return False
-    if not _valid_cidr_length(parts[0], 32):
+    if len(parts) == 2:
+        first, second = parts
+        if "/" in first or "/" in second:
+            return False
+        if first and not _valid_cidr_length(first, 32):
+            return False
+        return _valid_cidr_length(second, 128)
+    if "/" in parts[0]:
         return False
-    return len(parts) == 1 or _valid_cidr_length(parts[1], 128)
+    return _valid_cidr_length(parts[0], 32)
 
 
 def _valid_domain_argument(name: str, argument: str) -> bool:
@@ -667,6 +684,9 @@ def _expand(domain, parsed, node, resolver, stack, depth, max_depth,
                     result_if_matched=QUALIFIERS[term.qualifier],
                 )
             )
+            # all matches every host, so receivers stop here; terms
+            # after it are never evaluated and induce no lookups.
+            break
         else:  # ip4 / ip6 cost nothing to count
             node.children.append(
                 SpfNode(
