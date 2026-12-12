@@ -179,13 +179,17 @@ def _valid_ip_argument(name: str, argument: str) -> bool:
     if len(parts) == 2:
         prefix = parts[1]
         bits = 32 if address.version == 4 else 128
-        if not (prefix.isascii() and prefix.isdigit() and 0 <= int(prefix) <= bits):
+        if not _valid_cidr_length(prefix, bits):
             return False
     return True
 
 
 def _valid_cidr_length(text: str, bits: int) -> bool:
-    return text.isascii() and text.isdigit() and 0 <= int(text) <= bits
+    if not (text.isascii() and text.isdigit()):
+        return False
+    # Strip leading zeros first: int() refuses very long digit strings.
+    digits = text.lstrip("0") or "0"
+    return len(digits) <= 3 and int(digits) <= bits
 
 
 def _valid_dual_cidr(text: str) -> bool:
@@ -1031,6 +1035,11 @@ def audit_spf(domain: str, texts: list, tree_summary: dict | None,
                 )
             )
         if tree_summary.get("has_cycle"):
+            cycle_paths = tree_summary.get("cycle_paths")
+            cycle_detail = (
+                "; ".join(str(p) for p in cycle_paths)
+                if isinstance(cycle_paths, (list, tuple)) else ""
+            )
             findings.append(
                 Finding(
                     domain,
@@ -1039,7 +1048,7 @@ def audit_spf(domain: str, texts: list, tree_summary: dict | None,
                     "SPF include/redirect cycle",
                     "A cycle makes evaluation loop until receivers abort "
                     "with permerror; legitimate mail fails SPF.",
-                    "; ".join(tree_summary.get("cycle_paths", [])),
+                    cycle_detail,
                     "Break the cycle by removing the include/redirect that "
                     "closes the loop.",
                 )
@@ -1049,10 +1058,14 @@ def audit_spf(domain: str, texts: list, tree_summary: dict | None,
 
 def _contrib_evidence(tree_summary: dict) -> str:
     parts = [f"total lookups: {tree_summary.get('total_lookups')}"]
-    contributors = tree_summary.get("top_contributors") or []
-    if contributors:
-        rendered = ", ".join(
-            f"{item['term']} = {item['subtree_lookups']}" for item in contributors
-        )
+    contributors = tree_summary.get("top_contributors")
+    if not isinstance(contributors, (list, tuple)):
+        contributors = []
+    rendered = ", ".join(
+        f"{item.get('term')} = {item.get('subtree_lookups')}"
+        for item in contributors
+        if isinstance(item, dict)
+    )
+    if rendered:
         parts.append(f"top contributors: {rendered}")
     return "; ".join(parts)

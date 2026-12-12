@@ -83,6 +83,46 @@ def test_parse_pct_leading_zeros():
     assert record.pct == 50
 
 
+def test_parse_huge_digit_fields_do_not_crash():
+    huge = "9" * 5000
+    pct = parse_dmarc_record(f"v=DMARC1; p=reject; pct={huge}")
+    assert not pct.valid
+    assert any("pct" in e for e in pct.errors)
+    ri = parse_dmarc_record(f"v=DMARC1; p=reject; ri={huge}")
+    assert not ri.valid
+    assert any("ri" in e for e in ri.errors)
+    # RFC 7489 pct is 1*3DIGIT: leading zeros count toward the limit,
+    # so a value padded past 3 digits is malformed even when the
+    # number it spells out is in range (050 stays valid, see above).
+    padded = parse_dmarc_record("v=DMARC1; p=reject; pct=" + "0" * 5000 + "50")
+    assert not padded.valid
+    assert any("pct" in e for e in padded.errors)
+    assert not parse_dmarc_record("v=DMARC1; p=reject; pct=0050").valid
+
+
+def test_parse_ri_unsigned_32bit_bound():
+    # RFC 7489 ri is 1*10DIGIT and an unsigned 32-bit integer: every
+    # value up to 4294967295 is accepted, anything above is not.
+    top = parse_dmarc_record("v=DMARC1; p=reject; ri=4294967295")
+    assert top.valid
+    assert top.tags["ri"] == 4294967295
+    for raw in ("4294967296", "9999999999", "10000000000"):
+        record = parse_dmarc_record(f"v=DMARC1; p=reject; ri={raw}")
+        assert not record.valid
+        assert any("ri" in e for e in record.errors)
+    # Leading zeros inside the 10-digit limit are still the same value.
+    padded = parse_dmarc_record("v=DMARC1; p=reject; ri=00086400")
+    assert padded.valid
+    assert padded.tags["ri"] == 86400
+    assert parse_dmarc_record(
+        "v=DMARC1; p=reject; ri=0000000001").tags["ri"] == 1
+    # Past 10 total digits the value is malformed however it is padded.
+    assert not parse_dmarc_record(
+        "v=DMARC1; p=reject; ri=00000000001").valid
+    assert not parse_dmarc_record(
+        "v=DMARC1; p=reject; ri=" + "0" * 5000 + "86400").valid
+
+
 def test_rf_tag_is_known_and_clean_record_is_quiet():
     for fmt in ("afrf", "iodef", "AFRF"):
         record = parse_dmarc_record(

@@ -316,7 +316,7 @@ def load_fixture_file(path) -> FixtureResolver:
     file_path = Path(path)
     if file_path.stat().st_size > MAX_FIXTURE_BYTES:
         raise ResolverError(f"fixture {file_path} is larger than 25 MB")
-    text = file_path.read_text(encoding="utf-8")
+    text = file_path.read_text(encoding="utf-8", errors="replace")
     suffix = file_path.suffix.lower()
     data = None
     parsed_json = False

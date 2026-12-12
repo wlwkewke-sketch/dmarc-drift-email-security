@@ -421,6 +421,13 @@ def test_load_snapshot_missing_file(tmp_path):
         load_snapshot(tmp_path / "absent.json")
 
 
+def test_load_snapshot_invalid_utf8_is_a_value_error(tmp_path):
+    path = tmp_path / "bad.json"
+    path.write_bytes(b"\xff\xfe{}")
+    with pytest.raises(ValueError, match="not valid JSON"):
+        load_snapshot(path)
+
+
 @pytest.mark.parametrize("old,new", [
     (None, {}),
     ({}, {"domains": {}}),
@@ -448,6 +455,21 @@ def test_diff_tolerates_wrong_typed_posture_fields():
     result = diff_snapshots(old, new)  # must not raise
     assert isinstance(result["changes"], list)
     json.dumps(result)  # every change stays JSON-serializable
+
+
+def test_diff_tolerates_huge_pct_digit_string():
+    old = wrap({"example.org": bare_posture(
+        dmarc={"valid": True, "tags": {"p": "reject", "pct": 100}})})
+    new = wrap({"example.org": bare_posture(
+        dmarc={"valid": True, "tags": {"p": "reject", "pct": "9" * 5000}})})
+    result = diff_snapshots(old, new)  # must not raise
+    assert isinstance(result["changes"], list)
+    json.dumps(result)
+    zeros = wrap({"example.org": bare_posture(
+        dmarc={"valid": True,
+               "tags": {"p": "reject", "pct": "0" * 5000 + "50"}})})
+    codes = [c["code"] for c in diff_snapshots(old, zeros)["changes"]]
+    assert "DMARC_PCT_DECREASED" in codes
 
 
 def test_diff_tolerates_scalar_spf_terms():

@@ -282,7 +282,9 @@ def _read_scope_entries(args) -> list[str]:
     entries: list[str] = list(args.allow)
     for scope_file in args.scope_files:
         try:
-            lines = Path(scope_file).read_text(encoding="utf-8").splitlines()
+            lines = Path(scope_file).read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines()
         except (OSError, UnicodeError) as exc:
             raise _UsageError(f"cannot read scope file: {exc}") from exc
         for line in lines:
@@ -426,7 +428,8 @@ def _cmd_snapshot(args) -> int:
     text = json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=True)
     if args.out:
         try:
-            Path(args.out).write_text(text + "\n", encoding="utf-8")
+            Path(args.out).write_text(
+                text + "\n", encoding="utf-8", newline="\n")
         except OSError as exc:
             raise _UsageError(f"cannot write snapshot: {exc}") from exc
         print(

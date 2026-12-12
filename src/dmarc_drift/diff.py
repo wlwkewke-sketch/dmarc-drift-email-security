@@ -80,7 +80,7 @@ def load_snapshot(path) -> dict:
     if size > MAX_SNAPSHOT_BYTES:
         raise ValueError(f"snapshot {file_path} is larger than 25 MB")
     try:
-        text = file_path.read_text(encoding="utf-8")
+        text = file_path.read_text(encoding="utf-8", errors="replace")
     except (OSError, UnicodeError) as exc:
         raise ValueError(f"cannot read snapshot {file_path}: {exc}") from exc
     try:
@@ -149,7 +149,13 @@ def _pct(record: dict) -> int | None:
     if isinstance(raw, int):
         value = raw
     elif isinstance(raw, str) and raw.isascii() and raw.isdigit():
-        value = int(raw)
+        # Stored snapshot values are read numerically, not as wire
+        # format: strip zeros before int() so a long digit string is
+        # refused on value, not by the int conversion length limit.
+        digits = raw.lstrip("0") or "0"
+        if len(digits) > 3:
+            return None
+        value = int(digits)
     else:
         return None
     return value if 0 <= value <= 100 else None
@@ -726,15 +732,15 @@ def diff_snapshots(old: dict, new: dict) -> dict:
     old_domains = _domains_of(old)
     new_domains = _domains_of(new)
     changes: list[dict] = []
-    added = sorted(set(new_domains) - set(old_domains))
-    removed = sorted(set(old_domains) - set(new_domains))
+    added = sorted(set(new_domains) - set(old_domains), key=str)
+    removed = sorted(set(old_domains) - set(new_domains), key=str)
     for domain in added:
         changes.append(_change(domain, "DOMAIN_ADDED", "change", "INFO",
                                "domain entered the snapshot", None, domain))
     for domain in removed:
         changes.append(_change(domain, "DOMAIN_REMOVED", "change", "INFO",
                                "domain left the snapshot", domain, None))
-    for domain in sorted(set(old_domains) & set(new_domains)):
+    for domain in sorted(set(old_domains) & set(new_domains), key=str):
         old_posture = _dict(old_domains[domain])
         new_posture = _dict(new_domains[domain])
         _diff_dmarc(domain, old_posture, new_posture, changes)
@@ -778,7 +784,12 @@ def _snapshot_stamp(data: dict, path) -> tuple:
                 parsed = parsed.replace(tzinfo=UTC)
             stamp = parsed
     label = str(raw) if isinstance(raw, str) and raw.strip() else Path(path).name
-    return (stamp.timestamp() if stamp else 0.0, Path(path).name, label)
+    try:
+        stamp_value = stamp.timestamp() if stamp else 0.0
+    except (OverflowError, OSError, ValueError):
+        epoch = datetime(1970, 1, 1, tzinfo=UTC)
+        stamp_value = (stamp - epoch).total_seconds() if stamp else 0.0
+    return (stamp_value, Path(path).name, label)
 
 
 def load_snapshots(directory) -> list:
@@ -818,7 +829,7 @@ def build_timeline(loaded) -> dict:
     """
     entries = []
     for path, data in loaded:
-        created = data.get("created_at")
+        created = data.get("created_at") if isinstance(data, dict) else None
         entries.append({
             "file": Path(path).name,
             "created_at": created if isinstance(created, str) and created else None,

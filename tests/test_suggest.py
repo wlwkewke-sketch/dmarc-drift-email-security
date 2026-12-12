@@ -179,6 +179,19 @@ def test_malformed_services_get_template_suggestions():
         "v=TLSRPTv1; rua=mailto:tlsrpt@example.org")
 
 
+def test_suggested_records_tolerates_wrong_typed_fields():
+    posture = {
+        "domain": "example.org",
+        "findings": [{"code": ["DMARC_POLICY_NONE"]}],
+        "dmarc": {"valid": True, "tags": ["p=none"]},
+        "spf": {"valid": True, "terms": 5},
+        "dkim": [{"testing": True}],
+        "mtasts": "junk",
+        "tlsrpt": 3,
+    }
+    assert suggested_records(posture) == []
+
+
 def test_clean_posture_has_no_suggestions():
     zone = {
         "example.org": ["v=spf1 ip4:192.0.2.1 -all"],

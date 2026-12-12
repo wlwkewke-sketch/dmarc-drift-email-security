@@ -144,6 +144,15 @@ def test_parse_macro_exists_is_accepted():
     assert record.valid
 
 
+def test_parse_huge_cidr_digits_do_not_crash():
+    huge = "9" * 5000
+    assert not parse_spf_record(f"v=spf1 ip4:192.0.2.1/{huge} -all").valid
+    assert not parse_spf_record(f"v=spf1 a:example.org/{huge} -all").valid
+    assert not parse_spf_record(f"v=spf1 a/{huge} -all").valid
+    zeros = parse_spf_record("v=spf1 ip4:192.0.2.1/" + "0" * 5000 + "24 -all")
+    assert zeros.valid
+
+
 def test_parse_wrong_type():
     record = parse_spf_record(None)
     assert not record.valid
@@ -532,6 +541,16 @@ def test_audit_void_limit_and_cycle():
         summary(has_cycle=True, complete=False,
                 cycle_paths=["a.example -> b.example -> a.example"]))
     assert codes(cycle) == ["SPF_CYCLE"]
+
+
+def test_audit_tolerates_malformed_contributor_summary():
+    findings = audit_spf(
+        "example.org", ["v=spf1 -all"],
+        summary(total_lookups=11,
+                top_contributors=[{"term": "x"}, "junk", 5],
+                has_cycle=True, cycle_paths=[1, 2]))
+    assert "SPF_LOOKUP_BUDGET_EXCEEDED" in codes(findings)
+    assert "SPF_CYCLE" in codes(findings)
 
 
 def test_audit_unknown_lookup_has_no_findings():

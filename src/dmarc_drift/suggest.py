@@ -19,10 +19,13 @@ _DMARC_ORDER = ("p", "sp", "np", "adkim", "aspf", "fo", "rf", "ri", "pct", "rua"
 
 
 def _finding_codes(posture: dict) -> set:
+    findings = posture.get("findings")
+    if not isinstance(findings, (list, tuple)):
+        return set()
     return {
         f.get("code")
-        for f in posture.get("findings") or []
-        if isinstance(f, dict)
+        for f in findings
+        if isinstance(f, dict) and isinstance(f.get("code"), str)
     }
 
 
@@ -64,7 +67,8 @@ def _suggest_dmarc(domain: str, posture: dict, codes: set):
     if dmarc.get("valid") is not True or "tags" not in dmarc:
         return None  # malformed/multiple: no record can be derived safely
 
-    tags = dict(dmarc.get("tags") or {})
+    raw_tags = dmarc.get("tags")
+    tags = dict(raw_tags) if isinstance(raw_tags, dict) else {}
     fixes: list[str] = []
     notes: list[str] = []
 
@@ -134,7 +138,9 @@ def _suggest_dmarc(domain: str, posture: dict, codes: set):
     if unknown:
         if "DMARC_UNKNOWN_TAG" in codes:
             fixes.append("DMARC_UNKNOWN_TAG")
-        notes.append(f"Unknown tag(s) dropped: {', '.join(sorted(unknown))}.")
+        notes.append(
+            f"Unknown tag(s) dropped: {', '.join(sorted(str(k) for k in unknown))}."
+        )
         for key in unknown:
             tags.pop(key, None)
 
@@ -162,7 +168,10 @@ def _suggest_spf(domain: str, posture: dict, codes: set):
     if spf.get("redirect"):
         return None  # mechanisms here are ignored; nothing safe to rewrite
 
-    terms = [t for t in spf.get("terms") or [] if isinstance(t, dict)]
+    raw_terms = spf.get("terms")
+    if not isinstance(raw_terms, (list, tuple)):
+        raw_terms = []
+    terms = [t for t in raw_terms if isinstance(t, dict)]
     fixes: list[str] = []
     notes: list[str] = []
     out: list[str] = []
@@ -171,6 +180,8 @@ def _suggest_spf(domain: str, posture: dict, codes: set):
 
     for term in terms:
         raw = term.get("raw") or ""
+        if not isinstance(raw, str):
+            raw = str(raw)
         if term.get("is_modifier"):
             suffix = raw
         else:
@@ -178,6 +189,8 @@ def _suggest_spf(domain: str, posture: dict, codes: set):
         if term.get("name") == "all":
             saw_all = True
             qualifier = term.get("qualifier") or "+"
+            if qualifier not in ("+", "-", "~", "?"):
+                qualifier = "+"
             if qualifier != "-":
                 code = {
                     "+": "SPF_ALL_PASS",
@@ -219,12 +232,16 @@ def _suggest_spf(domain: str, posture: dict, codes: set):
 
 def _suggest_dkim(domain: str, posture: dict, codes: set):
     out = []
-    for selector, entry in (posture.get("dkim") or {}).items():
+    dkim = posture.get("dkim")
+    if not isinstance(dkim, dict):
+        return out
+    for selector, entry in dkim.items():
         if not isinstance(entry, dict) or entry.get("testing") is not True:
             continue
         if "DKIM_TESTING_MODE" not in codes:
             continue
-        tags = dict(entry.get("tags") or {})
+        raw_tags = entry.get("tags")
+        tags = dict(raw_tags) if isinstance(raw_tags, dict) else {}
         flags = [f.strip() for f in str(tags.get("t", "")).split(":") if f.strip()]
         flags = [f for f in flags if f.lower() != "y"]
         if flags:
@@ -246,7 +263,9 @@ def _suggest_dkim(domain: str, posture: dict, codes: set):
 
 def _suggest_services(domain: str, posture: dict, codes: set):
     out = []
-    mtasts = posture.get("mtasts") or {}
+    mtasts = posture.get("mtasts")
+    if not isinstance(mtasts, dict):
+        mtasts = {}
     if mtasts.get("present") and mtasts.get("valid") is not True \
             and "MTA_STS_MALFORMED" in codes:
         out.append(_entry(
@@ -255,7 +274,9 @@ def _suggest_services(domain: str, posture: dict, codes: set):
             "Replace id with a unique value (for example the date of the "
             "change) whenever the policy changes.",
         ))
-    tlsrpt = posture.get("tlsrpt") or {}
+    tlsrpt = posture.get("tlsrpt")
+    if not isinstance(tlsrpt, dict):
+        tlsrpt = {}
     if tlsrpt.get("present") and tlsrpt.get("valid") is not True \
             and "TLS_RPT_MALFORMED" in codes:
         out.append(_entry(

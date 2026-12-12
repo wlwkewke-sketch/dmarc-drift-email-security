@@ -91,6 +91,15 @@ class DmarcRecord:
         }
 
 
+def _digits_value(value: str, max_length: int) -> int | None:
+    # RFC 7489 bounds pct to 1*3DIGIT and ri to 1*10DIGIT, so reject on
+    # total length first (leading zeros count) and only then convert the
+    # short string that remains; int() never sees an unbounded input.
+    if len(value) > max_length:
+        return None
+    return int(value)
+
+
 def _parse_mailto_list(value: str) -> tuple[list, list]:
     uris = [part.strip() for part in value.split(",") if part.strip()]
     bad = [uri for uri in uris if not _MAILTO_RE.match(uri)]
@@ -155,10 +164,13 @@ def parse_dmarc_record(raw: str) -> DmarcRecord:
     if pct_raw is not None:
         if not (pct_raw.isascii() and pct_raw.isdigit()):
             record.errors.append(f"pct is not an integer: {pct_raw!r}")
-        elif not 0 <= int(pct_raw) <= 100:
-            record.errors.append(f"pct out of range 0-100: {pct_raw!r}")
         else:
-            record.tags["pct"] = int(pct_raw)
+            pct_value = _digits_value(pct_raw, 3)
+            if pct_value is None or not 0 <= pct_value <= 100:
+                record.errors.append(
+                    f"pct must be 1-3 digits between 0 and 100: {pct_raw!r}")
+            else:
+                record.tags["pct"] = pct_value
 
     for tagname in ("adkim", "aspf"):
         value = record.tags.get(tagname)
@@ -189,7 +201,13 @@ def parse_dmarc_record(raw: str) -> DmarcRecord:
     ri_raw = record.tags.get("ri")
     if ri_raw is not None:
         if ri_raw.isascii() and ri_raw.isdigit():
-            record.tags["ri"] = int(ri_raw)
+            # RFC 7489: ri is 1*10DIGIT, an unsigned 32-bit integer.
+            ri_value = _digits_value(ri_raw, 10)
+            if ri_value is None or ri_value > 4294967295:
+                record.errors.append(
+                    f"ri must be an unsigned 32-bit integer: {ri_raw!r}")
+            else:
+                record.tags["ri"] = ri_value
         elif ri_raw.isascii() and ri_raw[1:].isdigit() and ri_raw.startswith("-"):
             record.errors.append(f"ri must not be negative: {ri_raw!r}")
         else:

@@ -93,6 +93,13 @@ def test_load_fixture_deeply_nested_json_is_a_clear_error(tmp_path):
         load_fixture_file(path)
 
 
+def test_load_fixture_invalid_utf8_is_a_resolver_error(tmp_path):
+    path = tmp_path / "bad.json"
+    path.write_bytes(b"\xff\xfe{}")
+    with pytest.raises(ResolverError):
+        load_fixture_file(path)
+
+
 def test_load_fixture_missing_file_raises(tmp_path):
     with pytest.raises(OSError):
         load_fixture_file(tmp_path / "absent.json")

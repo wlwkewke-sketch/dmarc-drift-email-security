@@ -131,7 +131,7 @@ class Scope:
     def from_file(cls, path: str | Path) -> Scope:
         """Build a scope from a scope file (one entry per line)."""
         scope_path = Path(path)
-        lines = scope_path.read_text(encoding="utf-8").splitlines()
+        lines = scope_path.read_text(encoding="utf-8", errors="replace").splitlines()
         return cls.from_lines(lines, source=str(scope_path))
 
     # -- inspection ---------------------------------------------------------
